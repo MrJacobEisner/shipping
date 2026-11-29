@@ -1,0 +1,26 @@
+[package]
+name = "shipping"
+version = "0.5.0"
+edition = "2021"
+description = "Sock Shop shipping service: accepts shipments over HTTP and queues them on RabbitMQ"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "matched-path", "query"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+lapin = { version = "2.5", default-features = false }
+prometheus = { version = "0.14", default-features = false, features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -31,13 +31,11 @@ tag_and_push_all() {
     else
         TAG=$1
     fi
-    for m in ./docker/*/; do
-        REPO=${GROUP}/$(basename $m)
-        if [[ "$COMMIT" != "$TAG" ]]; then
-            docker tag ${REPO}:${COMMIT} ${REPO}:${TAG}
-        fi
-        push "$REPO:$TAG";
-    done;
+    REPO=${GROUP}/shipping
+    if [[ "$COMMIT" != "$TAG" ]]; then
+        docker tag ${REPO}:${COMMIT} ${REPO}:${TAG}
+    fi
+    push "$REPO:$TAG";
 }
 
 # Push snapshot when in master

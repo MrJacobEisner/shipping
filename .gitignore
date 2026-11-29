@@ -35,10 +35,8 @@ _testmain.go
 *.exe
 *.test
 *.prof
-### Java template
+### Rust
 /target/
-*.class
-*.jar
 
 # Mobile Tools for Java (J2ME)
 .mtj.tmp/
@@ -102,10 +100,6 @@ crashlytics.properties
 crashlytics-build.properties
 fabric.properties
 # Created by .ignore support plugin (hsz.mobi)
-
-# Maven builds
-*/target
-*/*/target
 
 # AWS ECS install scripts generates an SSH key file
 weave-ecs-demo-key.pem
