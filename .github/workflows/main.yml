@@ -3,14 +3,12 @@ name: ci
 on:
   push:
     branches:
-      - "*"  # run for branches
+      - "*"
     tags:
-      - "*"  # run for tags
+      - "*"
   pull_request:
     branches:
-      - "*"  # run for branches
-    tags:
-      - "*"  # run for tags
+      - "*"
 
 jobs:
   test:
@@ -20,44 +18,27 @@ jobs:
       COMMIT: ${{ github.sha }}
       REPO: shipping
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 1.8
-        uses: actions/setup-java@v1
-        with:
-          java-version: 1.8
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Maven packages
-        uses: actions/cache@v2
-        with:
-          path: ~/.m2
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
-          restore-keys: ${{ runner.os }}-m2
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
-      - name: Build with Maven
-        run: mvn -B -DskipTests package --file pom.xml
+      - name: Build
+        run: cargo build --release
 
-      - name: Unit Tests
-        run: mvn -q test
+      - name: Test
+        run: cargo test
 
-      - name: Integration Tests
-        run: mvn integration-test
-
-      # Upload coverage results to coveralls
-      - name: Submit Coveralls
-        env:
-          COVERALLS_TOKEN: ${{ secrets.COVERALLS_TOKEN }}
-        run: mvn -DrepoToken=${COVERALLS_TOKEN} -DserviceJobId=${GITHUB_RUN_ID} -Dbranch=${GITHUB_REF} -DpullRequest=${GITHUB_HEAD_REF} -DserviceName=GITHUB verify jacoco:report coveralls:report
-
-      # Push to dockerhub
-      - name: Push to Docker Hub
-        uses: docker/build-push-action@v1
+      - name: Docker build
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/master'
-        with:
-          username: ${{ secrets.DOCKER_USER }}
-          password: ${{ secrets.DOCKER_PASS }}
-          dockerfile: docker/shipping/Dockerfile
-          path: target/
-          repository: ${{ env.GROUP }}/${{ env.REPO }}
-          tag_with_ref: true
-          tag_with_sha: true
+        run: |
+          docker build \
+            --build-arg BUILD_VERSION=0.1.0 \
+            --build-arg BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ) \
+            --build-arg COMMIT=${{ github.sha }} \
+            -f docker/shipping/Dockerfile \
+            -t ${{ env.GROUP }}/${{ env.REPO }}:${{ github.sha }} \
+            .
