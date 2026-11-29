@@ -97,7 +97,16 @@ pub fn spring_alias(path: &str) -> Option<(String, Option<&'static str>)> {
     } else {
         let (head, last) = collapsed.rsplit_once('/')?;
         match last.rfind('.') {
-            Some(dot) if dot > 0 => (&collapsed[..head.len() + 1 + dot], false),
+            // `/shipping.*` matches any suffix; `/shipping/{id}.*` binds the id
+            // greedily, up to the last dot.
+            Some(dot) if dot > 0 => {
+                let stem = if head.is_empty() {
+                    last.find('.').unwrap_or(dot)
+                } else {
+                    dot
+                };
+                (&collapsed[..head.len() + 1 + stem], false)
+            }
             _ if collapsed != path => (collapsed.as_str(), false),
             _ => return None,
         }

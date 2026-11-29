@@ -308,6 +308,7 @@ async fn spring_trailing_slash_and_suffix_aliases() {
     for (path, body) in [
         ("/shipping/", "GET ALL Shipping Resource."),
         ("/shipping.json", "GET ALL Shipping Resource."),
+        ("/shipping.v1.json", "GET ALL Shipping Resource."),
         ("/shipping//", "GET ALL Shipping Resource."),
         ("/shipping/abc/", "GET Shipping Resource with id: abc"),
         ("/shipping/abc.json", "GET Shipping Resource with id: abc"),
@@ -322,7 +323,7 @@ async fn spring_trailing_slash_and_suffix_aliases() {
         assert_eq!(reply.body, body, "{path}");
         assert_eq!(reply.header("x-application-context"), "shipping:80");
     }
-    for path in ["/health/", "/health.json"] {
+    for path in ["/health/", "/health.json", "/health.check.json"] {
         let reply = send(&app, Method::GET, path, None, "").await;
         assert_eq!(reply.status, StatusCode::OK, "{path}");
         assert_eq!(reply.json()["health"][1]["service"], "shipping");
