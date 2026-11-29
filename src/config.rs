@@ -81,12 +81,33 @@ impl Config {
         Ok(())
     }
 
+    /// AMQP URI for Lapin. Credentials are percent-encoded, and the TCP connect
+    /// timeout is shorter than the queue's overall timeout so Lapin can clean up
+    /// a failed attempt itself instead of being cancelled mid-connect.
     pub fn amqp_uri(&self) -> String {
         format!(
-            "amqp://{}:{}@{}:{}/%2f",
-            self.rabbitmq_user, self.rabbitmq_password, self.rabbitmq_host, self.rabbitmq_port
+            "amqp://{}:{}@{}:{}/%2f?connection_timeout={}",
+            encode_userinfo(&self.rabbitmq_user),
+            encode_userinfo(&self.rabbitmq_password),
+            self.rabbitmq_host,
+            self.rabbitmq_port,
+            CONNECT_TIMEOUT_MS
         )
     }
+}
+
+const CONNECT_TIMEOUT_MS: u64 = 3000;
+
+fn encode_userinfo(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -102,7 +123,27 @@ mod tests {
         let config = Config::from_sources(&[], &[]).unwrap();
         assert_eq!(config.port, 8080);
         assert_eq!(config.rabbitmq_host, "rabbitmq");
-        assert_eq!(config.amqp_uri(), "amqp://guest:guest@rabbitmq:5672/%2f");
+        assert_eq!(
+            config.amqp_uri(),
+            "amqp://guest:guest@rabbitmq:5672/%2f?connection_timeout=3000"
+        );
+    }
+
+    #[test]
+    fn credentials_are_percent_encoded() {
+        let vars = [
+            (s("SPRING_RABBITMQ_USERNAME"), s("ship@ops")),
+            (s("SPRING_RABBITMQ_PASSWORD"), s("ship/2026:#?%")),
+        ];
+        let uri: lapin::uri::AMQPUri = Config::from_sources(&vars, &[])
+            .unwrap()
+            .amqp_uri()
+            .parse()
+            .unwrap();
+        assert_eq!(uri.authority.userinfo.username, "ship@ops");
+        assert_eq!(uri.authority.userinfo.password, "ship/2026:#?%");
+        assert_eq!(uri.authority.host, "rabbitmq");
+        assert_eq!(uri.query.connection_timeout, Some(3000));
     }
 
     #[test]

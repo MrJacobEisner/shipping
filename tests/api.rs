@@ -178,7 +178,7 @@ async fn post_accepted_when_queue_down() {
 #[tokio::test]
 async fn post_bad_bodies() {
     let (app, queue) = app();
-    for body in ["{bad", "[1]", r#"{"id":{"a":1}}"#, "null", ""] {
+    for body in ["{bad", "[1]", "42", r#"{"id":{"a":1}}"#, "null", ""] {
         let reply = post_json(&app, body).await;
         assert_eq!(reply.status, StatusCode::BAD_REQUEST, "body {body:?}");
         let json = reply.json();
@@ -286,4 +286,96 @@ async fn metrics_track_matched_routes() {
     ));
     assert!(!text.contains("/nope"));
     assert!(!text.contains(r#"route="/metrics""#));
+}
+
+#[tokio::test]
+async fn post_bare_json_string_is_shipment_name() {
+    let (app, queue) = app();
+    let reply = post_json(&app, r#""cust-1""#).await;
+    assert_eq!(reply.status, StatusCode::CREATED);
+    let json = reply.json();
+    assert_eq!(json["name"], "cust-1");
+    assert_eq!(json["id"].as_str().unwrap().len(), 36);
+    let published = queue.published.lock().unwrap();
+    assert_eq!(published.len(), 1);
+    let queued: Value = serde_json::from_slice(&published[0]).unwrap();
+    assert_eq!(queued, json);
+}
+
+#[tokio::test]
+async fn spring_trailing_slash_and_suffix_aliases() {
+    let (app, queue) = app();
+    for (path, body) in [
+        ("/shipping/", "GET ALL Shipping Resource."),
+        ("/shipping.json", "GET ALL Shipping Resource."),
+        ("/shipping//", "GET ALL Shipping Resource."),
+        ("/shipping/abc/", "GET Shipping Resource with id: abc"),
+        ("/shipping/abc.json", "GET Shipping Resource with id: abc"),
+        ("/shipping/a.b.c", "GET Shipping Resource with id: a.b"),
+        (
+            "/shipping/abc.json/",
+            "GET Shipping Resource with id: abc.json",
+        ),
+    ] {
+        let reply = send(&app, Method::GET, path, None, "").await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        assert_eq!(reply.body, body, "{path}");
+        assert_eq!(reply.header("x-application-context"), "shipping:80");
+    }
+    for path in ["/health/", "/health.json"] {
+        let reply = send(&app, Method::GET, path, None, "").await;
+        assert_eq!(reply.status, StatusCode::OK, "{path}");
+        assert_eq!(reply.json()["health"][1]["service"], "shipping");
+    }
+    let reply = send(&app, Method::GET, "/health.json/", None, "").await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    assert_eq!(reply.json()["path"], "/health.json/");
+
+    for path in ["/shipping/", "/shipping.json"] {
+        let reply = send(
+            &app,
+            Method::POST,
+            path,
+            Some("application/json"),
+            r#"{"name":"x"}"#,
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{path}");
+        assert_eq!(reply.json()["name"], "x");
+    }
+    assert_eq!(queue.published.lock().unwrap().len(), 2);
+
+    let reply = send(&app, Method::DELETE, "/shipping/", None, "").await;
+    assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(reply.json()["path"], "/shipping/");
+    let reply = send(&app, Method::POST, "/shipping/", Some("text/plain"), "x").await;
+    assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(reply.json()["path"], "/shipping/");
+
+    let text = send(&app, Method::GET, "/metrics", None, "").await.body;
+    for route in [
+        "/shipping/",
+        "/shipping.*",
+        "/shipping/{id}/",
+        "/shipping/{id}.*",
+        "/health/",
+        "/health.*",
+    ] {
+        assert!(text.contains(&format!(r#"route="{route}""#)), "{route}");
+    }
+}
+
+#[tokio::test]
+async fn rejected_requests_are_not_recorded_in_metrics() {
+    let (app, _) = app();
+    let custom = Method::from_bytes(b"FOO").unwrap();
+    assert_eq!(
+        send(&app, custom, "/shipping", None, "").await.status,
+        StatusCode::METHOD_NOT_ALLOWED
+    );
+    send(&app, Method::DELETE, "/shipping", None, "").await;
+    post_json(&app, "{bad").await;
+    send(&app, Method::POST, "/shipping", Some("text/plain"), "x").await;
+    let text = send(&app, Method::GET, "/metrics", None, "").await.body;
+    assert!(!text.contains("request_duration_seconds_count"), "{text}");
 }

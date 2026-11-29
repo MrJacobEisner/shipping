@@ -36,6 +36,8 @@ impl Shipment {
         let object = match value {
             Value::Null => return Err(ShipmentParseError::Missing),
             Value::Object(object) => object,
+            // Jackson binds a bare JSON string via the `Shipment(String name)` constructor.
+            Value::String(name) => return Ok(Shipment::new(name.clone())),
             _ => return Err(ShipmentParseError::NotAnObject),
         };
         let mut shipment = Shipment::new("");
@@ -125,8 +127,15 @@ mod tests {
             Err(ShipmentParseError::NotAnObject)
         );
         assert_eq!(
-            Shipment::from_json(&json!("x")),
+            Shipment::from_json(&json!(42)),
             Err(ShipmentParseError::NotAnObject)
+        );
+        assert_eq!(
+            Shipment::from_json(&json!("cust-1"))
+                .unwrap()
+                .name
+                .as_deref(),
+            Some("cust-1")
         );
         assert_eq!(
             Shipment::from_json(&json!({"id": {"a": 1}})),

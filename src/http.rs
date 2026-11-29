@@ -5,7 +5,7 @@ use std::{
 
 use axum::{
     body::Bytes,
-    extract::{MatchedPath, Path, Request, State},
+    extract::{Extension, MatchedPath, Path, Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -13,6 +13,7 @@ use axum::{
     Router,
 };
 use serde::Serialize;
+use tower::ServiceExt;
 
 use crate::{
     metrics::{self, Metrics},
@@ -45,7 +46,7 @@ impl AppState {
 }
 
 pub fn router(state: AppState) -> Router {
-    Router::new()
+    let routes = Router::new()
         .route(
             "/shipping",
             with_fallback(
@@ -69,7 +70,84 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             application_context,
         ))
-        .with_state(state)
+        .with_state(state);
+    Router::new().fallback_service(routes.map_request(apply_spring_alias))
+}
+
+/// Original request path plus the Spring MVC pattern it matched, for requests
+/// rewritten by [`spring_alias`].
+#[derive(Clone, Debug)]
+struct SpringAlias {
+    path: String,
+    pattern: Option<&'static str>,
+}
+
+/// Spring MVC 4 also matches `/x/` (trailing slash) and `/x.ext` (suffix
+/// pattern) for every `/x` mapping, and collapses `//`. Returns the canonical
+/// path and the pattern name Spring would report in metrics.
+pub fn spring_alias(path: &str) -> Option<(String, Option<&'static str>)> {
+    let mut collapsed = String::with_capacity(path.len());
+    for c in path.chars() {
+        if !(c == '/' && collapsed.ends_with('/')) {
+            collapsed.push(c);
+        }
+    }
+    let (base, slash) = if collapsed.len() > 1 && collapsed.ends_with('/') {
+        (&collapsed[..collapsed.len() - 1], true)
+    } else {
+        let (head, last) = collapsed.rsplit_once('/')?;
+        match last.rfind('.') {
+            Some(dot) if dot > 0 => (&collapsed[..head.len() + 1 + dot], false),
+            _ if collapsed != path => (collapsed.as_str(), false),
+            _ => return None,
+        }
+    };
+    let segments: Vec<&str> = base.split('/').collect();
+    let (plain, with_slash, with_suffix) = match segments.as_slice() {
+        ["", "shipping"] => ("/shipping", "/shipping/", "/shipping.*"),
+        ["", "health"] => ("/health", "/health/", "/health.*"),
+        ["", "shipping", id] if !id.is_empty() => {
+            ("/shipping/{id}", "/shipping/{id}/", "/shipping/{id}.*")
+        }
+        _ => return None,
+    };
+    let pattern = if slash {
+        with_slash
+    } else if base.len() < collapsed.len() {
+        with_suffix
+    } else {
+        plain
+    };
+    Some((base.to_string(), Some(pattern).filter(|p| *p != plain)))
+}
+
+fn apply_spring_alias(mut request: Request) -> Request {
+    let Some((path, pattern)) = spring_alias(request.uri().path()) else {
+        return request;
+    };
+    let path_and_query = match request.uri().query() {
+        Some(query) => format!("{path}?{query}"),
+        None => path,
+    };
+    let mut parts = request.uri().clone().into_parts();
+    let Ok(path_and_query) = path_and_query.parse() else {
+        return request;
+    };
+    parts.path_and_query = Some(path_and_query);
+    let Ok(uri) = Uri::from_parts(parts) else {
+        return request;
+    };
+    let original = request.uri().path().to_string();
+    *request.uri_mut() = uri;
+    request.extensions_mut().insert(SpringAlias {
+        path: original,
+        pattern,
+    });
+    request
+}
+
+fn request_path(uri: &Uri, alias: Option<Extension<SpringAlias>>) -> String {
+    alias.map_or_else(|| uri.path().to_string(), |Extension(a)| a.path)
 }
 
 fn with_fallback(
@@ -77,22 +155,24 @@ fn with_fallback(
     allow_405: &'static str,
     allow_options: &'static str,
 ) -> MethodRouter<AppState> {
-    route.fallback(move |method: Method, uri: Uri| async move {
-        if method == Method::OPTIONS {
-            return (StatusCode::OK, [(header::ALLOW, allow_options)]).into_response();
-        }
-        let mut response = error_response(
-            StatusCode::METHOD_NOT_ALLOWED,
-            Some("org.springframework.web.HttpRequestMethodNotSupportedException"),
-            format!("Request method '{method}' not supported"),
-            uri.path(),
-            JSON,
-        );
-        response
-            .headers_mut()
-            .insert(header::ALLOW, HeaderValue::from_static(allow_405));
-        response
-    })
+    route.fallback(
+        move |method: Method, uri: Uri, alias: Option<Extension<SpringAlias>>| async move {
+            if method == Method::OPTIONS {
+                return (StatusCode::OK, [(header::ALLOW, allow_options)]).into_response();
+            }
+            let mut response = error_response(
+                StatusCode::METHOD_NOT_ALLOWED,
+                Some("org.springframework.web.HttpRequestMethodNotSupportedException"),
+                format!("Request method '{method}' not supported"),
+                &request_path(&uri, alias),
+                JSON,
+            );
+            response
+                .headers_mut()
+                .insert(header::ALLOW, HeaderValue::from_static(allow_405));
+            response
+        },
+    )
 }
 
 async fn get_shipping() -> Response {
@@ -106,12 +186,13 @@ async fn get_shipping_by_id(Path(id): Path<String>) -> Response {
 async fn post_shipping(
     State(state): State<AppState>,
     uri: Uri,
+    alias: Option<Extension<SpringAlias>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
     let shipment = match parse_shipment(&headers, &body) {
         Ok(shipment) => shipment,
-        Err(rejection) => return rejection.into_response(uri.path()),
+        Err(rejection) => return rejection.into_response(&request_path(&uri, alias)),
     };
     println!("Adding shipment to queue...");
     let payload = serde_json::to_vec(&shipment).expect("shipment serialises");
@@ -165,21 +246,33 @@ async fn not_found(uri: Uri) -> Response {
     )
 }
 
+/// Like the Java `HTTPMonitoringInterceptor`, only requests that reach a
+/// handler successfully are recorded; rejected ones (405, 415, 400) are not,
+/// which also keeps caller-supplied method names out of the label set.
 async fn record_latency(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let start = Instant::now();
     let method = request.method().to_string();
     let route = request
         .extensions()
-        .get::<MatchedPath>()
-        .map(|p| p.as_str().to_string());
+        .get::<SpringAlias>()
+        .and_then(|a| a.pattern)
+        .map(str::to_string)
+        .or_else(|| {
+            request
+                .extensions()
+                .get::<MatchedPath>()
+                .map(|p| p.as_str().to_string())
+        });
     let response = next.run(request).await;
     if let Some(route) = route {
-        state.metrics.observe(
-            &method,
-            &route,
-            response.status().as_u16(),
-            start.elapsed().as_secs_f64(),
-        );
+        if !response.status().is_client_error() && !response.status().is_server_error() {
+            state.metrics.observe(
+                &method,
+                &route,
+                response.status().as_u16(),
+                start.elapsed().as_secs_f64(),
+            );
+        }
     }
     response
 }
