@@ -1,12 +1,11 @@
 # Multi-stage build: compile Rust shipping service, run on port 80.
-FROM rust:1.83-bookworm AS builder
+FROM rust:1-bookworm AS builder
 
 WORKDIR /app
-COPY Cargo.toml Cargo.lock* ./
+COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-COPY tests ./tests
 
-# Build release binary (fetch deps first for better layer caching when lock exists)
+# Build release binary
 RUN cargo build --release --bin shipping
 
 FROM debian:bookworm-slim
