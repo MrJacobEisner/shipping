@@ -86,8 +86,11 @@ struct SpringAlias {
 /// pattern) for every `/x` mapping, and collapses `//`. Returns the canonical
 /// path and the pattern name Spring would report in metrics.
 pub fn spring_alias(path: &str) -> Option<(String, Option<&'static str>)> {
+    // Spring decodes the path before matching, so an encoded dot still splits
+    // off a suffix.
+    let decoded = path.replace("%2E", ".").replace("%2e", ".");
     let mut collapsed = String::with_capacity(path.len());
-    for c in path.chars() {
+    for c in decoded.chars() {
         if !(c == '/' && collapsed.ends_with('/')) {
             collapsed.push(c);
         }

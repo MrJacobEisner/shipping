@@ -314,6 +314,10 @@ async fn spring_trailing_slash_and_suffix_aliases() {
         ("/shipping/abc.json", "GET Shipping Resource with id: abc"),
         ("/shipping/a.b.c", "GET Shipping Resource with id: a.b"),
         (
+            "/shipping/report.v2%2Ejson",
+            "GET Shipping Resource with id: report.v2",
+        ),
+        (
             "/shipping/abc.json/",
             "GET Shipping Resource with id: abc.json",
         ),
