@@ -1,0 +1,54 @@
+Observed on the existing Java service before migration, using curl -si.
+Dates, generated UUIDs and stream identities are nondeterministic.
+These are observations, not a completed image-vs-image differential test.
+
+GET /shipping
+HTTP/1.1 200
+X-Application-Context: shipping:80
+Content-Type: text/plain;charset=UTF-8
+Content-Length: 26
+
+GET ALL Shipping Resource.
+
+GET /shipping/abc
+HTTP/1.1 200
+Content-Type: text/plain;charset=UTF-8
+Content-Length: 34
+
+GET Shipping Resource with id: abc
+
+GET /health
+HTTP/1.1 200
+Content-Type: application/json;charset=UTF-8
+
+{"health":[{"service":"shipping-rabbitmq","status":"OK","date":"2026-11-29T01:32:54.028Z"},{"service":"shipping","status":"OK","date":"2026-11-29T01:32:54.028Z"}]}
+
+POST /shipping, Content-Type: application/json, body {}
+HTTP/1.1 201
+Content-Type: application/json;charset=UTF-8
+
+{"id":"bba97283-3ade-4aed-b1b8-2b2ee8b56124","name":""}
+
+POST /shipping, body {"id":"compat-probe","name":"compat-probe","extra":1}
+HTTP/1.1 201
+Content-Type: application/json;charset=UTF-8
+
+{"id":"compat-probe","name":"compat-probe"}
+
+POST /shipping, body {"id":5,"name":true}
+HTTP/1.1 201
+Content-Type: application/json;charset=UTF-8
+
+{"id":"5","name":"true"}
+
+GET /missing
+HTTP/1.1 404
+Content-Type: application/hal+json;charset=UTF-8
+
+{"timestamp":1795915974521,"status":404,"error":"Not Found","message":"No message available","path":"/missing"}
+
+POST /shipping, body null
+HTTP/1.1 400
+Content-Type: application/json;charset=UTF-8
+
+{"timestamp":1795915974732,"status":400,"error":"Bad Request","exception":"org.springframework.http.converter.HttpMessageNotReadableException","message":"Required request body is missing: public works.weave.socks.shipping.entities.Shipment works.weave.socks.shipping.controllers.ShippingController.postShipping(works.weave.socks.shipping.entities.Shipment)","path":"/shipping"}

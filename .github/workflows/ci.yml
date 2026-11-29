@@ -1,0 +1,20 @@
+name: Rust CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      rabbitmq:
+        image: rabbitmq:3.6.8
+        ports:
+          - 5672:5672
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked -j2 --all-targets -- -D warnings
+      - run: cargo test --locked -j2
+      - run: RABBITMQ_INTEGRATION=1 RABBITMQ_TEST_PORT=5672 cargo test --locked -j2 rabbit_round_trip -- --nocapture
+      - run: docker build -t shipping:ci .
