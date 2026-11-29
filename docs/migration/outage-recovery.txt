@@ -1,0 +1,37 @@
+# RabbitMQ outage / recovery check (shipping-rs-mq stopped, then started again)
+# shipping-rs-svc was connected before the outage; shipping-rs-svc2 was started while RabbitMQ was down.
+== stop mq
+{"health":[{"service":"shipping-rabbitmq","status":"err","date":"2026-11-29T00:52:57.737Z"},{"service":"shipping","status":"OK","date":"2026-11-29T00:52:57.737Z"}]}
+{"id":"while-down","name":"57a98d98e4b00679b4a830b2"} 201
+== fresh Rust instance started while mq is down
+{"health":[{"service":"shipping-rabbitmq","status":"err","date":"2026-11-29T00:53:02.233Z"},{"service":"shipping","status":"OK","date":"2026-11-29T00:53:02.233Z"}]}
+== start mq
+recovered after ~11s of polling
+{"health":[{"service":"shipping-rabbitmq","status":"OK","date":"2026-11-29T00:53:13.379Z"},{"service":"shipping","status":"OK","date":"2026-11-29T00:53:13.379Z"}]}
+{"health":[{"service":"shipping-rabbitmq","status":"OK","date":"2026-11-29T00:53:13.400Z"},{"service":"shipping","status":"OK","date":"2026-11-29T00:53:13.400Z"}]}
+{"id":"after-recovery","name":"57a98d98e4b00679b4a830b2"} 201
+{"id":"after-recovery-2","name":"57a98d98e4b00679b4a830b2"} 201
+{"body":"{\"id\":\"after-recovery\",\"name\":\"57a98d98e4b00679b4a830b2\"}","exchange":"","properties":{"app_id":null,"c
+{"body":"{\"id\":\"after-recovery-2\",\"name\":\"57a98d98e4b00679b4a830b2\"}","exchange":"","properties":{"app_id":null,
+== svc logs
+2026-11-29T00:52:54.293904Z ERROR io_loop: lapin::io_loop: error doing IO error=Error { kind: IOError(Os { code: 104, kind: ConnectionReset, message: "Connection reset by peer" }), notifier: None }
+2026-11-29T00:52:54.296443Z ERROR lapin::channels: Connection error error=IO error: Connection reset by peer (os error 104)
+2026-11-29T00:52:54.531011Z  WARN shipping::amqp: lost RabbitMQ connection; reconnecting target=amqp://guest@rabbitmq:5672/%2F state=ConnectionStatus { vhost: ShortString("/"), username: "guest", state: Error, blocked: false }
+2026-11-29T00:52:55.537957Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: failed to lookup address information: Name or service not known attempt=1 retry_in=2s
+2026-11-29T00:52:57.542214Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: failed to lookup address information: Name or service not known attempt=2 retry_in=4s
+2026-11-29T00:52:57.542264Z ERROR lapin::channels: Connection error error=IO error: connection attempt canceled
+2026-11-29T00:52:57.761621Z  INFO shipping::http: Adding shipment to queue... id=Some("while-down") name=Some("57a98d98e4b00679b4a830b2")
+2026-11-29T00:52:57.761672Z  WARN shipping::http: Unable to add to queue (the queue is probably down). Accepting anyway. Don't do this for real! error=not connected to RabbitMQ
+2026-11-29T00:53:01.547799Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: failed to lookup address information: Name or service not known attempt=3 retry_in=8s
+2026-11-29T00:53:01.547842Z ERROR lapin::channels: Connection error error=IO error: connection attempt canceled
+2026-11-29T00:53:09.553471Z  INFO shipping::amqp: connected to RabbitMQ; topology declared target=amqp://guest@rabbitmq:5672/%2F
+2026-11-29T00:53:13.413637Z  INFO shipping::http: Adding shipment to queue... id=Some("after-recovery") name=Some("57a98d98e4b00679b4a830b2")
+== svc2 logs
+2026-11-29T00:52:58.197872Z  INFO shipping: shipping service listening addr=0.0.0.0:80 rabbitmq=amqp://guest@rabbitmq:5672/%2F
+2026-11-29T00:52:58.204439Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: failed to lookup address information: Name or service not known attempt=1 retry_in=1s
+2026-11-29T00:52:59.208666Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: failed to lookup address information: Name or service not known attempt=2 retry_in=2s
+2026-11-29T00:53:01.212707Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: failed to lookup address information: Name or service not known attempt=3 retry_in=4s
+2026-11-29T00:53:01.212749Z ERROR lapin::channels: Connection error error=IO error: connection attempt canceled
+2026-11-29T00:53:05.220403Z  WARN shipping::amqp: cannot connect to RabbitMQ; shipments are accepted but not queued target=amqp://guest@rabbitmq:5672/%2F error=IO error: Connection refused (os error 111) attempt=4 retry_in=8s
+2026-11-29T00:53:13.259420Z  INFO shipping::amqp: connected to RabbitMQ; topology declared target=amqp://guest@rabbitmq:5672/%2F
+2026-11-29T00:53:13.430706Z  INFO shipping::http: Adding shipment to queue... id=Some("after-recovery-2") name=Some("57a98d98e4b00679b4a830b2")

@@ -1,0 +1,2 @@
+shipping-rs-java	0.05%	247.3MiB / 7.77GiB
+shipping-rs-svc	0.01%	2.238MiB / 7.77GiB
