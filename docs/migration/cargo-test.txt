@@ -1,0 +1,31 @@
+     Running unittests src/lib.rs (target/debug/build/shipping/1229c64d7a3043c1/out/shipping-1229c64d7a3043c1)
+test config::tests::defaults_match_java_service ... ok
+test amqp::tests::routing_matches_rabbit_template_defaults ... ok
+test amqp::tests::properties_match_spring_amqp ... ok
+test config::tests::env_and_args_override ... ok
+test config::tests::invalid_port_is_an_error ... ok
+test shipment::tests::ignores_unknown_fields ... ok
+test shipment::tests::missing_fields_use_java_defaults ... ok
+test shipment::tests::non_ascii_is_not_escaped ... ok
+test shipment::tests::explicit_null_is_preserved ... ok
+test metrics::tests::histogram_matches_java_shape ... ok
+test shipment::tests::parses_full_shipment ... ok
+test shipment::tests::scalars_are_coerced_verbatim ... ok
+test shipment::tests::rejects_invalid_documents ... ok
+test shipment::tests::serialises_like_jackson ... ok
+test shipment::tests::trailing_content_is_ignored ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running unittests src/main.rs (target/debug/build/shipping/ec19d2ad415a7dbc/out/shipping-ec19d2ad415a7dbc)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/http.rs (target/debug/build/shipping/9309085747996d6d/out/http-9309085747996d6d)
+test health_reports_rabbitmq_state ... ok
+test get_shipping_endpoints ... ok
+test post_accepts_even_when_queue_is_down ... ok
+test post_publishes_exact_body_and_echoes_it ... ok
+test metrics_record_routes_like_java_interceptor ... ok
+test post_rejects_malformed_json_like_spring ... ok
+test post_requires_json_content_type ... ok
+test root_serves_hal_links ... ok
+test unknown_paths_and_methods_use_spring_error_shape ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

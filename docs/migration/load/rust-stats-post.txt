@@ -1,0 +1,1 @@
+shipping-rs-svc	58.66%	8.301MiB / 7.77GiB

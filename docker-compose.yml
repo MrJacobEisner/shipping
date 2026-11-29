@@ -1,0 +1,23 @@
+# Local stack: the Rust shipping service plus RabbitMQ, hardened the same way
+# as the Sock Shop deployment manifests.
+services:
+  shipping:
+    image: sockshop-rs/shipping:dev
+    build: .
+    hostname: shipping
+    restart: always
+    cap_drop:
+      - all
+    cap_add:
+      - NET_BIND_SERVICE
+    read_only: true
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+    ports:
+      - "8080:80"
+    depends_on:
+      - rabbitmq
+  rabbitmq:
+    image: rabbitmq:3.6.8
+    hostname: rabbitmq
+    restart: always
