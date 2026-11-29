@@ -1,37 +1,84 @@
-[![Build Status](https://travis-ci.org/microservices-demo/shipping.svg?branch=master)](https://travis-ci.org/microservices-demo/shipping) [![Coverage Status](https://coveralls.io/repos/github/microservices-demo/shipping/badge.svg?branch=master)](https://coveralls.io/github/microservices-demo/shipping?branch=master)
-[![](https://images.microbadger.com/badges/image/weaveworksdemos/shipping.svg)](http://microbadger.com/images/weaveworksdemos/shipping "Get your own image badge on microbadger.com")
+# shipping (Rust)
 
-# DEPRECATED: shipping
-A microservices-demo service that provides shipping capabilities.
+Sock Shop **shipping** microservice — rewritten in Rust as a drop-in API-compatible
+replacement for the former Java/Spring Boot service.
 
-This build is built, tested and released by travis.
+Publishes shipment jobs to RabbitMQ queue `shipping-task` for **queue-master**
+consumers. Message JSON and Spring AMQP `__TypeId__` headers remain
+Jackson-compatible with `works.weave.socks.shipping.entities.Shipment`.
 
-# Build
+## API
 
-## Java
+| Method | Path | Behavior |
+|--------|------|----------|
+| `POST` | `/shipping` | Accept `{id?, name}`, publish to `shipping-task`, return body (`201`). Succeeds even if RabbitMQ is down. Generates a UUID `id` when omitted. |
+| `GET` | `/shipping` | Stub string response |
+| `GET` | `/shipping/{id}` | Stub string response |
+| `GET` | `/health` | App + RabbitMQ health: `{ "health": [ { "serviceName", "status", "time" }, ... ] }` |
+| `GET` | `/metrics` | Prometheus text exposition |
 
-`mvn -DskipTests package`
+## Configuration
+
+| Variable / arg | Default | Notes |
+|----------------|---------|-------|
+| `--port=N` / `port` / `PORT` | `8080` | Docker image uses `--port=80` |
+| `SPRING_RABBITMQ_HOST` / `spring.rabbitmq.host` | `rabbitmq` | Same env as the Java service |
+| RabbitMQ credentials | `guest` / `guest` | |
+| `JAVA_OPTS` | — | Accepted and ignored (deploy compatibility) |
+
+Queue topology (declared on connect):
+
+- Queue: `shipping-task` (non-durable)
+- Exchange: `shipping-task-exchange` (topic)
+- Binding routing key: `shipping-task`
+- Publish path: **default exchange** + routing key `shipping-task` (matches Spring `convertAndSend("shipping-task", shipment)`)
+
+## Build
+
+```bash
+cargo build --release
+```
+
+## Test
+
+```bash
+cargo test
+```
+
+## Run locally
+
+```bash
+# optional RabbitMQ
+docker run -d --name shipping-rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+
+SPRING_RABBITMQ_HOST=127.0.0.1 cargo run
+
+curl http://localhost:8080/health
+curl -X POST http://localhost:8080/shipping \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"order-1"}'
+```
 
 ## Docker
 
-`GROUP=weaveworksdemos COMMIT=test ./scripts/build.sh`
+```bash
+GROUP=weaveworksdemos COMMIT=test ./scripts/build.sh
+docker run --rm -p 8080:80 \
+  -e SPRING_RABBITMQ_HOST=host.docker.internal \
+  weaveworksdemos/shipping:test
+```
 
-# Test
+Image listens on **port 80** inside the container (same as the previous Java image).
 
-`./test/test.sh < python testing file >`. For example: `./test/test.sh unit.py`
+## Load test
 
-# Run
+```bash
+./scripts/load_test.sh http://127.0.0.1:8080 200 20
+# writes /opt/cursor/artifacts/shipping-load-test.txt by default
+```
 
-`mvn spring-boot:run`
+## RabbitMQ verification
 
-# Check
-
-`curl http://localhost:8080/health`
-
-# Use
-
-`curl http://localhost:8080`
-
-# Push
-
-`GROUP=weaveworksdemos COMMIT=test ./scripts/push.sh`
+```bash
+./scripts/verify_rabbitmq.sh http://127.0.0.1:8080
+```
