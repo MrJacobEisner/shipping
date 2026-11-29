@@ -1,0 +1,40 @@
+[package]
+name = "shipping"
+version = "0.5.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Sock Shop shipping service: accepts shipments over HTTP and queues them on RabbitMQ"
+license = "Apache-2.0"
+repository = "https://github.com/microservices-demo/shipping"
+publish = false
+
+[lib]
+name = "shipping"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shipping"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "tokio"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+lapin = { version = "4", default-features = false, features = ["default-runtime", "tokio"] }
+prometheus = { version = "0.14", default-features = false, features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
