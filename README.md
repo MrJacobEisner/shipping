@@ -1,37 +1,82 @@
-[![Build Status](https://travis-ci.org/microservices-demo/shipping.svg?branch=master)](https://travis-ci.org/microservices-demo/shipping) [![Coverage Status](https://coveralls.io/repos/github/microservices-demo/shipping/badge.svg?branch=master)](https://coveralls.io/github/microservices-demo/shipping?branch=master)
-[![](https://images.microbadger.com/badges/image/weaveworksdemos/shipping.svg)](http://microbadger.com/images/weaveworksdemos/shipping "Get your own image badge on microbadger.com")
+# Sock Shop shipping (Rust)
 
-# DEPRECATED: shipping
-A microservices-demo service that provides shipping capabilities.
+A drop-in HTTP and AMQP replacement for the Java shipping demo. No database is
+used: shipments are published to RabbitMQ and echoed with HTTP 201.
 
-This build is built, tested and released by travis.
+## Build and run
 
-# Build
+```sh
+cargo build --locked --release -j2
+docker build -t sockshop/shipping:rust .
+docker run --rm --name shipping --network sockshop_default \
+  --cap-drop ALL --cap-add NET_BIND_SERVICE --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid -p 18300:80 sockshop/shipping:rust
+```
 
-## Java
+The image runs as UID/GID 10001. A file capability permits binding port 80 with
+the compose capability restrictions. The root Dockerfile replaces the old
+`docker/shipping/Dockerfile`; its build context must be the repository root.
 
-`mvn -DskipTests package`
+| Configuration | Default |
+| --- | --- |
+| `PORT` or `--port=N` (argument takes precedence) | `80` |
+| `RABBITMQ_HOST` or `SPRING_RABBITMQ_HOST` | `rabbitmq` |
+| `--spring.rabbitmq.host=HOST` | overrides host environment |
+| `RABBITMQ_PORT` | `5672` |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | RabbitMQ's standard guest account |
+| `RABBITMQ_VHOST` | `/` |
 
-## Docker
+Credentials are provided separately and encoded into a connection URI only in
+memory. Do not expose the service publicly with the demonstration broker
+credentials.
 
-`GROUP=weaveworksdemos COMMIT=test ./scripts/build.sh`
+## API and wire compatibility
 
-# Test
+- `GET /shipping`: plain text `GET ALL Shipping Resource.`
+- `GET /shipping/{id}`: plain text `GET Shipping Resource with id: {id}`
+- `POST /shipping`: JSON `{ "id": "...", "name": "..." }`, HTTP 201.
+  Missing IDs get UUIDv4; missing names become empty strings. Explicit nulls
+  stay null; unknown fields are ignored; scalar numbers/booleans become strings
+  as in Jackson.
+- `GET /health`: Java-compatible shipping/rabbitmq checks and UTC timestamps.
+  A broker outage is reported as `err`, while HTTP status remains 200.
+- `GET /metrics`: Prometheus `request_duration_seconds` histogram with
+  `service`, `method`, `route`, and `status_code` labels. JVM-only collectors
+  are intentionally not present.
 
-`./test/test.sh < python testing file >`. For example: `./test/test.sh unit.py`
+Queue `shipping-task` is non-durable. Topic exchange `shipping-task-exchange`
+is durable and bound with routing key `shipping-task`. **Publishing uses the
+default exchange**, matching the original `convertAndSend(routingKey, body)`
+overload (the topic exchange declaration does not change that default).
+Messages contain compact JSON in `id,name` order, `application/json`,
+`UTF-8`, persistent delivery mode, priority zero, and the `__TypeId__` header
+`works.weave.socks.shipping.entities.Shipment`. No publisher confirms are enabled,
+matching the original service.
 
-# Run
+The Java demo intentionally returns 201 even when RabbitMQ is unavailable.
+This behavior is retained and failures are logged explicitly; do not use this
+delivery policy for production fulfillment.
 
-`mvn spring-boot:run`
+Spring error envelopes and common statuses are retained. Detailed Jackson
+parser diagnostics (including Java object identity strings) are not reproduced.
+Zipkin/Sleuth and JVM/actuator-only endpoints are not implemented.
 
-# Check
+## Tests
 
-`curl http://localhost:8080/health`
+```sh
+cargo fmt --check
+cargo clippy --locked -j2 --all-targets -- -D warnings
+cargo test --locked -j2
+```
 
-# Use
+Broker tests require an **isolated** RabbitMQ instance because they consume
+`shipping-task` messages. Never point them at the live Sock Shop broker:
 
-`curl http://localhost:8080`
+```sh
+RABBITMQ_INTEGRATION=1 RABBITMQ_TEST_HOST=127.0.0.1 \
+  RABBITMQ_TEST_PORT=5672 cargo test --locked -j2 rabbit_round_trip -- --nocapture
+```
 
-# Push
-
-`GROUP=weaveworksdemos COMMIT=test ./scripts/push.sh`
+The integration test verifies the actual queued JSON, routing, properties and
+type header. CI starts a dedicated RabbitMQ service. Migration observations and
+validation limitations are recorded under `docs/rust-migration/`.

@@ -1,0 +1,60 @@
+$ cargo fmt --check
+[exit 0; no output]
+
+$ cargo clippy --locked -j2 --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
+
+$ cargo test --locked -j2
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running unittests src/lib.rs (target/debug/build/shipping/c97da64661a592d0/out/shipping-c97da64661a592d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/shipping/7488e7fda24b402a/out/shipping-7488e7fda24b402a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/routes.rs (target/debug/build/shipping/6a347435952289a7/out/routes-6a347435952289a7)
+
+running 8 tests
+test jackson_constructor_defaults_and_nulls ... ok
+test java_message_properties ... ok
+test error_routes ... ok
+test health_reports_broker_down_without_failing_http ... ok
+test prometheus_records_requests ... ok
+test rabbit_round_trip ... ok
+test read_routes_and_content_types ... ok
+test post_accepts_with_unavailable_rabbit_and_preserves_body ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests shipping
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+$ RABBITMQ_INTEGRATION=1 RABBITMQ_TEST_HOST=<isolated-container-IP> RABBITMQ_TEST_PORT=5672 cargo test --locked -j2 rabbit_round_trip -- --nocapture
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/build/shipping/c97da64661a592d0/out/shipping-c97da64661a592d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/build/shipping/7488e7fda24b402a/out/shipping-7488e7fda24b402a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/routes.rs (target/debug/build/shipping/6a347435952289a7/out/routes-6a347435952289a7)
+
+running 1 test
+test rabbit_round_trip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.12s
