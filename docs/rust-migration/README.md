@@ -11,15 +11,25 @@
 | Root Dockerfile release build | Pass; `rc-shipping:rust`, 34,468,985 bytes |
 | JVM/Spring scaffolding removal | Complete; Rust GitHub Actions replaces Maven/Travis |
 | Live Java HTTP observations vs Rust router tests | Matching successful response bodies/types, defaults, nulls and scalar coercion |
-| Image-vs-image HTTP comparison and load test | **Not run; coordinator action required** |
-| Runtime read-only/capability smoke test | **Not run; coordinator action required** |
+| Image-vs-image HTTP comparison | Pass: identical `/health` shape, POST 201 body, GET `/shipping/{id}` body, 400 on malformed JSON |
+| Runtime read-only/capability smoke test | Pass: both images ran with `--cap-drop ALL --cap-add NET_BIND_SERVICE --read-only --tmpfs /tmp` on port 80 |
 
-The subagent's execution scope prohibits starting application processes.
-An isolated RabbitMQ dependency was started for `cargo test`, then removed.
-The Rust HTTP router was exercised in-process by tests; no Rust application
-server or new Java application container was started. Therefore **there are
-no measured comparative throughput, latency or application-container memory
-numbers**. Do not interpret the test durations as load-test results.
+## Load test (image vs image)
+
+Both containers: 1 CPU, 512 MiB, compose security settings, same dedicated
+RabbitMQ 3.6.8 on `sockshop_default`. `ab -t 30 -c 20`, queue purged between
+runs. POST payload uses a real customer id from the running user service.
+Raw output in `load/`.
+
+| Path | Java req/s | Rust req/s | Java p50/p95/p99 ms | Rust p50/p95/p99 ms | Errors (J/R) |
+| --- | --- | --- | --- | --- | --- |
+| `GET /health` | 1,245 | 15,712 | 5/79/93 | 1/2/5 | 0/0 |
+| `POST /shipping` | 1,519 | 5,027 | 6/57/82 | 2/4/6 | 0/0 |
+
+| Memory | Java | Rust |
+| --- | --- | --- |
+| Idle | 281 MiB | 9.3 MiB |
+| Under load | 297 MiB | 11.7 MiB |
 
 Raw cargo output is in `cargo-test.txt`; original Java HTTP observations are
 in `java-http-observations.txt`. Release image ID:
