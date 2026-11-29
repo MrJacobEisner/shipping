@@ -83,7 +83,9 @@ echo "--- GET /shipping ---" | tee -a "$OUT"
 curl -sS -w "\nHTTP %{http_code} time_total=%{time_total}\n" "$BASE_URL/shipping" | tee -a "$OUT"
 echo | tee -a "$OUT"
 echo "--- GET /metrics (sample) ---" | tee -a "$OUT"
-curl -sS "$BASE_URL/metrics" | head -n 30 | tee -a "$OUT"
+# Avoid SIGPIPE under `set -o pipefail` when truncating metrics output.
+metrics_sample=$(curl -sS "$BASE_URL/metrics" || true)
+printf '%s\n' "$metrics_sample" | sed -n '1,30p' | tee -a "$OUT"
 echo | tee -a "$OUT"
 echo "finished:    $(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "$OUT"
 
